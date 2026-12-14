@@ -193,11 +193,19 @@ tick(); setInterval(tick, 30000);
 liff.init({ liffId: LIFF_ID }).then(function () {
   if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
   idToken = liff.getIDToken();
+  if (!idToken) {
+    if (!sessionStorage.getItem('relogin')) {   // ขอสิทธิ์ใหม่หนึ่งครั้ง (เช่นเพิ่งเปิด scope openid)
+      sessionStorage.setItem('relogin', '1');
+      liff.logout(); liff.login({ redirectUri: location.href }); return;
+    }
+    throw new Error('LINE ไม่ส่งข้อมูลยืนยันตัวตน (ID token) มา<br>ผู้ดูแล: ในหน้า LIFF ของ LINE Developers ให้ติ๊ก Scope "openid" และ "profile" แล้วกด Update');
+  }
+  sessionStorage.removeItem('relogin');
   return api('me').then(function (j) { me = j; $('loading').classList.add('hidden'); renderMe(); });
 }).catch(function (e) {
   $('loading').classList.add('hidden');
   $('hello').textContent = 'เปิดไม่สำเร็จ';
-  msg('err', esc(e.message || e) + '<br>กรุณาปิดแล้วเปิดใหม่จากเมนูใน LINE');
+  msg('err', (e && e.message ? e.message : esc(e)) + '<br>กรุณาปิดแล้วเปิดใหม่จากเมนูใน LINE');
 });
 </script>
 </body>
