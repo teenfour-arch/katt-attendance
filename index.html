@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>ลงเวลาพนักงาน Katt</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  :root { --in:#1E9E5A; --out:#E0702B; --ot:#2F6FD6; --cal:#8A4FC9; --bg:#f4f5f7; --ink:#1d1f23; --mut:#6b7280; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Noto Sans Thai","Noto Sans Myanmar",sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#fff; padding:16px 18px 10px; border-bottom:1px solid #e5e7eb; }
+  header .hi { font-size:20px; font-weight:700; }
+  header .sub { color:var(--mut); font-size:14px; margin-top:2px; }
+  nav { display:flex; background:#fff; border-bottom:1px solid #e5e7eb; position:sticky; top:0; z-index:2; }
+  nav button { flex:1; border:0; background:none; padding:12px 4px; font-size:15px; color:var(--mut); border-bottom:3px solid transparent; }
+  nav button.on { color:var(--ink); font-weight:700; border-color:var(--ink); }
+  main { padding:16px; max-width:560px; margin:0 auto; }
+  .big { display:block; width:100%; border:0; border-radius:18px; color:#fff; padding:22px 12px; margin-bottom:14px; font-size:26px; font-weight:700; }
+  .big small { display:block; font-size:17px; font-weight:500; opacity:.95; margin-top:4px; }
+  .big:disabled { opacity:.55; }
+  .in { background:var(--in); } .out { background:var(--out); }
+  .card { background:#fff; border-radius:14px; padding:14px 16px; margin-bottom:12px; box-shadow:0 1px 2px rgba(0,0,0,.05); }
+  .card h3 { margin:0 0 8px; font-size:16px; }
+  .row { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #f0f1f3; font-size:15px; }
+  .row:last-child { border-bottom:0; }
+  .mut { color:var(--mut); font-size:13px; }
+  .msg { border-radius:14px; padding:14px 16px; margin-bottom:12px; font-size:16px; line-height:1.5; }
+  .ok { background:#e8f6ee; color:#11603a; } .err { background:#fdecec; color:#9b1c1c; } .info { background:#eef2ff; color:#27368a; }
+  .stat { display:flex; gap:10px; margin-bottom:12px; }
+  .stat div { flex:1; background:#fff; border-radius:14px; padding:12px; text-align:center; }
+  .stat b { display:block; font-size:22px; margin-top:4px; }
+  .tag { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; color:#fff; margin-right:6px; }
+  .t-h { background:#d14343; } .t-j { background:var(--cal); }
+  .hidden { display:none; }
+  .spin { text-align:center; color:var(--mut); padding:40px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="hi" id="hello">กำลังโหลด...</div>
+  <div class="sub" id="clock"></div>
+</header>
+<nav id="nav" class="hidden">
+  <button data-v="home">ลงเวลา</button>
+  <button data-v="ot">OT เดือนนี้</button>
+  <button data-v="cal">ปฏิทินงาน</button>
+</nav>
+<main>
+  <div id="msg"></div>
+  <section id="v-home" class="hidden">
+    <button class="big in" id="btnIn">สแกนเข้างาน<small>အလုပ်ဝင်</small></button>
+    <button class="big out" id="btnOut">สแกนออกงาน<small>အလုပ်ဆင်း</small></button>
+    <div class="card"><h3>วันนี้ <span class="mut">ယနေ့</span></h3><div id="today"></div></div>
+    <p class="mut">กดปุ่มแล้วระบบจะใช้ตำแหน่งปัจจุบันอัตโนมัติ ต้องอยู่ห่างออฟฟิศไม่เกิน 50 เมตร<br>ခလုတ်နှိပ်ပါ — ရုံးနှင့် မီတာ ၅၀ အတွင်း ရှိရပါမည်။</p>
+  </section>
+  <section id="v-ot" class="hidden"><div class="spin">กำลังโหลด...</div></section>
+  <section id="v-cal" class="hidden"><div class="spin">กำลังโหลด...</div></section>
+  <section id="v-reg" class="hidden"></section>
+  <div id="loading" class="spin">กำลังโหลด...</div>
+</main>
+
+<script>
+// ====== ตั้งค่า 2 บรรทัดนี้ ======
+var LIFF_ID = 'ใส่_LIFF_ID';
+var API_URL = 'ใส่_URL_ของ_Apps_Script_Web_app';
+// ================================
+
+var idToken = null, me = null, loaded = {};
+var MY = { ok:'မှတ်တမ်းတင်ပြီးပါပြီ။', far:'ရုံးနှင့် မီတာ ၅၀ ထက် ဝေးနေပါသည်။ ရုံးအနီးမှ ထပ်နှိပ်ပါ။',
+           gps:'GPS / တည်နေရာ ကို ဖွင့်ပါ။', pending:'အတည်ပြုချက်ကို စောင့်နေဆဲ ဖြစ်ပါသည်။',
+           none:'မှတ်ပုံမတင်ရသေးပါ။' };
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function msg(kind, html) { $('msg').innerHTML = html ? '<div class="msg ' + kind + '">' + html + '</div>' : ''; }
+function hm(m) { var s = m < 0 ? '-' : ''; m = Math.abs(m); return s + Math.floor(m / 60) + ' ชม. ' + (m % 60) + ' นาที'; }
+function thDate(d) { var p = d.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+var DOW = ['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
+function dow(d) { var p = d.split('-'); return DOW[new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; }
+
+function api(action, extra) {
+  var body = Object.assign({ action: action, idToken: idToken }, extra || {});
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.error || 'เกิดข้อผิดพลาด'); return j; });
+}
+
+function tick() { $('clock').textContent = new Date().toLocaleString('th-TH', { dateStyle: 'full', timeStyle: 'short' }); }
+
+function show(v) {
+  ['home', 'ot', 'cal', 'reg'].forEach(function (k) { $('v-' + k).classList.toggle('hidden', k !== v); });
+  Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.dataset.v === v); });
+  if (v !== 'home') msg('', '');
+  if (v === 'ot' && !loaded.ot) loadOt();
+  if (v === 'cal' && !loaded.cal) loadCal();
+}
+
+function renderToday(list) {
+  $('today').innerHTML = list && list.length
+    ? list.map(function (r) { return '<div class="row"><span>' + esc(r.type) + '</span><b>' + esc(r.time) + ' น.</b></div>'; }).join('')
+    : '<div class="mut">ยังไม่มีการสแกน</div>';
+}
+
+function renderMe() {
+  $('hello').textContent = 'สวัสดี ' + (me.name || '');
+  if (me.status === 'approved') {
+    $('nav').classList.remove('hidden');
+    renderToday(me.today);
+    var v = new URLSearchParams(location.search).get('view');
+    show(v === 'ot' || v === 'cal' ? v : 'home');
+  } else if (me.status === 'pending') {
+    $('v-reg').innerHTML = '<div class="msg info">⏳ ส่งคำขอแล้ว รอผู้ดูแลอนุมัติ<br>' + MY.pending + '</div>';
+    show('reg');
+  } else {
+    $('v-reg').innerHTML = '<div class="msg info">ยังไม่ได้ลงทะเบียนพนักงาน<br>' + MY.none +
+      '</div><button class="big in" id="btnReg">ขอลงทะเบียน<small>မှတ်ပုံတင်ရန်</small></button>';
+    show('reg');
+    $('btnReg').onclick = function () {
+      this.disabled = true;
+      api('register').then(function (j) { me = j; renderMe(); }).catch(function (e) { msg('err', esc(e.message)); });
+    };
+  }
+}
+
+function getPos() {
+  return new Promise(function (ok, bad) {
+    if (!navigator.geolocation) return bad(new Error('เครื่องนี้ไม่รองรับตำแหน่ง'));
+    navigator.geolocation.getCurrentPosition(ok, function () { bad(new Error('ไม่ได้รับตำแหน่ง กรุณาเปิด GPS และอนุญาตตำแหน่งให้ LINE<br>' + MY.gps)); },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+}
+
+function doClock(type) {
+  $('btnIn').disabled = $('btnOut').disabled = true;
+  msg('info', '📍 กำลังหาตำแหน่ง...');
+  getPos().then(function (p) {
+    msg('info', 'กำลังบันทึก...');
+    return api('clock', { type: type, lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy });
+  }).then(function (j) {
+    if (j.saved) {
+      var extra = j.late ? '<br>มาสาย ' + j.late + ' นาที' : (j.ot ? '<br>OT ' + j.ot + ' นาที' : '');
+      msg('ok', '✅ บันทึก' + esc(j.type) + 'แล้ว เวลา ' + esc(j.time) + ' น.' + extra + '<br>' + MY.ok);
+      me.today = (me.today || []).concat([{ type: j.type, time: j.time }]);
+      renderToday(me.today);
+      loaded.ot = false;
+    } else {
+      msg('err', '❌ อยู่ห่างออฟฟิศ ' + j.distance + ' เมตร (เกิน 50 เมตร) ยังไม่ได้บันทึก<br>' + MY.far +
+        (j.accuracy > 50 ? '<br><span class="mut">GPS คลาดเคลื่อน ~' + j.accuracy + ' ม. ลองออกไปที่โล่งแล้วกดใหม่</span>' : ''));
+    }
+  }).catch(function (e) { msg('err', e.message); })
+    .then(function () { $('btnIn').disabled = $('btnOut').disabled = false; });
+}
+
+function loadOt() {
+  loaded.ot = true;
+  $('v-ot').innerHTML = '<div class="spin">กำลังโหลด...</div>';
+  api('ot').then(function (j) {
+    var p = j.month.split('-');
+    var html = '<h3>สรุปเดือน ' + p[1] + '/' + p[0] + ' <span class="mut">အချိန်ပို</span></h3>' +
+      '<div class="stat"><div>OT รวม<b>' + hm(j.totalOt) + '</b></div><div>มาสายรวม<b>' + hm(j.totalLate) + '</b></div></div>' +
+      '<div class="card"><div class="row"><span>OT สุทธิ (หักมาสาย)</span><b>' + hm(j.net) + '</b></div></div>' +
+      '<div class="card"><h3>รายวัน</h3>' + (j.days.length ? j.days.map(function (d) {
+        return '<div class="row"><span>' + dow(d.date) + ' ' + thDate(d.date).substring(0, 5) + '<br><span class="mut">เข้า ' + (d.in || '-') + ' · ออก ' + (d.out || '-') + '</span></span>' +
+          '<span style="text-align:right">' + (d.sunday ? '<span class="mut">อาทิตย์ไม่นับ</span>' : (d.ot ? 'OT ' + d.ot + ' น.' : '') + (d.late ? '<br><span style="color:#b91c1c">สาย ' + d.late + ' น.</span>' : '')) + '</span></div>';
+      }).join('') : '<div class="mut">ยังไม่มีข้อมูลเดือนนี้</div>') + '</div>' +
+      '<p class="mut">นับ OT หลัง 17:30 ตามเวลาสแกนจริง หักนาทีที่มาสายหลัง 08:30 ไม่นับวันอาทิตย์</p>';
+    $('v-ot').innerHTML = html;
+  }).catch(function (e) { loaded.ot = false; $('v-ot').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; });
+}
+
+function loadCal() {
+  loaded.cal = true;
+  api('calendar').then(function (j) {
+    var html = '<div class="mut" style="margin-bottom:8px"><span class="tag t-h">วันหยุด</span><span class="tag t-j">คิวงานช่าง</span> ล่วงหน้า ' + j.days + ' วัน</div>';
+    if (!j.jobCalendarFound) html += '<div class="msg info">ยังไม่พบปฏิทิน "คิวงานช่าง"</div>';
+    var last = '';
+    j.items.forEach(function (it) {
+      if (it.date !== last) { if (last) html += '</div>'; html += '<div class="card"><h3>' + dow(it.date) + ' ' + thDate(it.date) + '</h3>'; last = it.date; }
+      html += '<div class="row"><span><span class="tag ' + (it.kind === 'holiday' ? 't-h">วันหยุด' : 't-j">งาน') + '</span>' + esc(it.title) +
+        (it.location ? '<br><span class="mut">📍 ' + esc(it.location) + '</span>' : '') + '</span><span class="mut">' + esc(it.time) + '</span></div>';
+    });
+    if (last) html += '</div>'; else html += '<div class="mut">ไม่มีรายการ</div>';
+    $('v-cal').innerHTML = html;
+  }).catch(function (e) { loaded.cal = false; $('v-cal').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; });
+}
+
+Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.onclick = function () { show(b.dataset.v); }; });
+$('btnIn').onclick = function () { doClock('เข้างาน'); };
+$('btnOut').onclick = function () { doClock('ออกงาน'); };
+tick(); setInterval(tick, 30000);
+
+liff.init({ liffId: LIFF_ID }).then(function () {
+  if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+  idToken = liff.getIDToken();
+  return api('me').then(function (j) { me = j; $('loading').classList.add('hidden'); renderMe(); });
+}).catch(function (e) {
+  $('loading').classList.add('hidden');
+  $('hello').textContent = 'เปิดไม่สำเร็จ';
+  msg('err', esc(e.message || e) + '<br>กรุณาปิดแล้วเปิดใหม่จากเมนูใน LINE');
+});
+</script>
+</body>
+</html>
