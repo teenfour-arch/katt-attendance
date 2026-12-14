@@ -172,6 +172,12 @@ function getPos() {
 }
 
 function doClock(type) {
+  var done = (me && me.today || []).filter(function (r) { return r.type === type; });
+  if (done.length) {
+    msg('err', '⚠️ วันนี้' + esc(type) + 'ไปแล้วเมื่อ ' + esc(done[0].time) + ' น. กดได้วันละครั้งเท่านั้น<br>' +
+      (type === 'เข้างาน' ? 'ဒီနေ့ အလုပ်ဝင် ပြီးပါပြီ' : 'ဒီနေ့ အလုပ်ထွက် ပြီးပါပြီ') + ' (တစ်ရက် တစ်ကြိမ်သာ)');
+    return;
+  }
   $('btnIn').disabled = $('btnOut').disabled = true;
   msg('info', '📍 กำลังหาตำแหน่ง... တည်နေရာ ရှာနေသည်');
   getPos().then(function (p) {
