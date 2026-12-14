@@ -415,6 +415,8 @@ liff.init({ liffId: LIFF_ID }).then(function () {
     if (wasApproved && j.status === 'approved') {   // อัปเดตเฉพาะข้อมูล ไม่เปลี่ยนแท็บที่เปิดอยู่
       $('hello').textContent = 'สวัสดี မင်္ဂလာပါ ' + (me.name || '');
       renderToday(me.today);
+      var v = new URLSearchParams(location.search).get('view');   // LINE ส่งแท็บที่ต้องการมาหลัง init
+      if (v === 'ot' || v === 'cal' || v === 'leave' || (v === 'approve' && me.isAdmin)) show(v);
     } else { $('loading').classList.add('hidden'); renderMe(); }
   });
 }).catch(function (e) {
