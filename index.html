@@ -173,8 +173,8 @@ function loadOt() {
 function loadCal() {
   loaded.cal = true;
   api('calendar').then(function (j) {
-    var html = '<div class="mut" style="margin-bottom:8px"><span class="tag t-h">วันหยุด ပိတ်ရက်</span><span class="tag t-j">คิวงานช่าง အလုပ်</span> ล่วงหน้า ' + j.days + ' วัน</div>';
-    if (!j.jobCalendarFound) html += '<div class="msg info">ยังไม่พบปฏิทิน "คิวงานช่าง"</div>';
+    var html = '<div class="mut" style="margin-bottom:8px"><span class="tag t-h">วันหยุด ပိတ်ရက်</span><span class="tag t-j">คิวงานช่าง အလုပ်</span> ล่วงหน้า ' + j.days + ' วัน · ရက် ' + j.days + ' ရက်စာ</div>';
+    if (!j.jobCalendarFound) html += '<div class="msg info">ยังไม่พบปฏิทิน "คิวงานช่าง" · အလုပ်ပြက္ခဒိန် မတွေ့ပါ</div>';
     var last = '';
     j.items.forEach(function (it) {
       if (it.date !== last) { if (last) html += '</div>'; html += '<div class="card"><h3>' + dow(it.date) + ' ' + thDate(it.date) + '</h3>'; last = it.date; }
