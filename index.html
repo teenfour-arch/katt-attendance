@@ -63,6 +63,10 @@
   .bar.cont-r { border-top-right-radius:0; border-bottom-right-radius:0; margin-right:0; }
   .bar.past { opacity:.5; }
   .tap { min-height:8px; }
+  .fld { display:block; margin:0 0 10px; font-size:15px; }
+  .fld input, .fld textarea { display:block; width:100%; margin-top:4px; padding:10px; font-size:16px; border:1px solid #d1d5db; border-radius:10px; font-family:inherit; }
+  .btn2 { border:0; border-radius:12px; padding:12px 14px; font-size:16px; font-weight:700; color:#fff; }
+  .st-wait { color:#b45309; } .st-ok { color:#11603a; } .st-no { color:#9b1c1c; }
   .hidden { display:none; }
   .spin { text-align:center; color:var(--mut); padding:40px 0; }
 </style>
@@ -76,6 +80,7 @@
   <button data-v="home">ลงเวลา<small>အချိန်မှတ်</small></button>
   <button data-v="ot">OT เดือนนี้<small>ဒီလ အချိန်ပို</small></button>
   <button data-v="cal">ปฏิทินงาน<small>အလုပ်ပြက္ခဒိန်</small></button>
+  <button data-v="leave">ลากิจ<small>ခွင့်</small></button>
 </nav>
 <main>
   <div id="msg"></div>
@@ -88,6 +93,8 @@
   <section id="v-ot" class="hidden"><div class="spin">กำลังโหลด... ခဏစောင့်ပါ</div></section>
   <section id="v-cal" class="hidden"><div class="spin">กำลังโหลด... ခဏစောင့်ပါ</div></section>
   <section id="v-reg" class="hidden"></section>
+  <section id="v-leave" class="hidden"><div class="spin">กำลังโหลด...</div></section>
+  <section id="v-approve" class="hidden"><div class="spin">กำลังโหลด...</div></section>
   <div id="loading" class="spin">กำลังโหลด...</div>
 </main>
 
@@ -120,11 +127,13 @@ function api(action, extra) {
 function tick() { $('clock').textContent = new Date().toLocaleString('th-TH', { dateStyle: 'full', timeStyle: 'short' }); }
 
 function show(v) {
-  ['home', 'ot', 'cal', 'reg'].forEach(function (k) { $('v-' + k).classList.toggle('hidden', k !== v); });
+  ['home', 'ot', 'cal', 'reg', 'leave', 'approve'].forEach(function (k) { $('v-' + k).classList.toggle('hidden', k !== v); });
   Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.dataset.v === v); });
   if (v !== 'home') msg('', '');
   if (v === 'ot' && !loaded.ot) loadOt();
   if (v === 'cal' && !loaded.cal) loadCal();
+  if (v === 'leave' && !loaded.leave) loadLeave();
+  if (v === 'approve') loadApprove();
 }
 
 function renderToday(list) {
@@ -139,7 +148,7 @@ function renderMe() {
     $('nav').classList.remove('hidden');
     renderToday(me.today);
     var v = new URLSearchParams(location.search).get('view');
-    show(v === 'ot' || v === 'cal' ? v : 'home');
+    show(v === 'ot' || v === 'cal' || v === 'leave' ? v : (v === 'approve' && me.isAdmin ? 'approve' : 'home'));
   } else if (me.status === 'pending') {
     $('v-reg').innerHTML = '<div class="msg info">⏳ ส่งคำขอแล้ว รอผู้ดูแลอนุมัติ<br>' + MY.pending + '</div>';
     show('reg');
@@ -296,6 +305,65 @@ function renderCal() {
   }).join('') : '<div class="mut">ไม่มีรายการ · မရှိပါ</div>';
   h += '</div><p class="mut">แตะวันที่หรือแถบงานเพื่อดูรายละเอียด · ရက်စွဲကို နှိပ်ပါ<br>แสดงล่วงหน้า ' + cal.days + ' วัน · ရက် ' + cal.days + ' ရက်စာ</p>';
   $('v-cal').innerHTML = h;
+}
+
+// ===== ลากิจ =====
+var STLBL = { 'รออนุมัติ': ['st-wait', 'รออนุมัติ · စောင့်ဆိုင်း'], 'อนุมัติ': ['st-ok', 'อนุมัติ · ခွင့်ပြု'], 'ไม่อนุมัติ': ['st-no', 'ไม่อนุมัติ · ခွင့်မပြု'] };
+function rangeTh(a, b) { return a === b ? thDate(a) : thDate(a) + ' – ' + thDate(b); }
+
+function loadLeave() {
+  loaded.leave = true;
+  $('v-leave').innerHTML = '<div class="spin">กำลังโหลด... ခဏစောင့်ပါ</div>';
+  api('leaveList').then(function (j) {
+    var left = Math.max(0, j.quota - j.used - j.pending);
+    var today = ymd(new Date());
+    var h = '<div class="stat"><div>ใช้ไปแล้ว<br><span class="mut">သုံးပြီး</span><b>' + j.used + ' / ' + j.quota + ' วัน</b></div>' +
+            '<div>เหลือ<br><span class="mut">ကျန်</span><b>' + left + ' วัน</b></div></div>';
+    if (j.pending) h += '<div class="mut" style="margin:-4px 0 10px">รออนุมัติ ' + j.pending + ' วัน · စောင့်ဆိုင်း</div>';
+    if (me.isAdmin) h += '<button class="btn2" style="background:var(--ot);width:100%;margin-bottom:12px" onclick="show(\'approve\')">คำขอที่รออนุมัติ (สำหรับผู้อนุมัติ)</button>';
+    h += '<div class="card"><h3>ขอลากิจ <span class="mut">ခွင့်တောင်းရန်</span></h3>' +
+      '<label class="fld">วันเริ่ม · စတင်ရက်<input type="date" id="lvFrom" min="' + today + '" value="' + today + '"></label>' +
+      '<label class="fld">วันสุดท้าย · နောက်ဆုံးရက်<input type="date" id="lvTo" min="' + today + '" value="' + today + '"></label>' +
+      '<label class="fld">เหตุผล · အကြောင်းပြချက်<textarea id="lvReason" rows="2" maxlength="200"></textarea></label>' +
+      '<button class="btn2" style="background:var(--in);width:100%" id="lvSend">ส่งคำขอลา · ခွင့်တောင်းမည်</button>' +
+      '<p class="mut" style="margin:8px 0 0">นับเฉพาะวันทำงาน (ไม่นับวันอาทิตย์และวันหยุดบริษัท) ลากิจได้ปีละ ' + j.quota + ' วัน<br>တနင်္ဂနွေနှင့် ပိတ်ရက် မတွက်ပါ။ တစ်နှစ် ' + j.quota + ' ရက်</p></div>';
+    h += '<div class="card"><h3>ประวัติการลา <span class="mut">ခွင့်မှတ်တမ်း</span></h3>' + (j.items.length ? j.items.map(function (x) {
+      var st = STLBL[x.status] || ['', esc(x.status)];
+      return '<div class="row"><span>' + rangeTh(x.from, x.to) + ' (' + x.days + ' วัน)<br><span class="mut">' + esc(x.reason) + '</span></span><b class="' + st[0] + '" style="text-align:right">' + st[1] + '</b></div>';
+    }).join('') : '<div class="mut">ยังไม่มี · မရှိသေးပါ</div>') + '</div>';
+    $('v-leave').innerHTML = h;
+    $('lvFrom').onchange = function () { if ($('lvTo').value < this.value) $('lvTo').value = this.value; $('lvTo').min = this.value; };
+    $('lvSend').onclick = function () {
+      var btn = this; btn.disabled = true;
+      api('leaveRequest', { from: $('lvFrom').value, to: $('lvTo').value, reason: $('lvReason').value }).then(function (r) {
+        msg('ok', '✅ ส่งคำขอลา ' + r.days + ' วันแล้ว รอผู้ดูแลอนุมัติ<br>ခွင့်တောင်းပြီးပါပြီ။ အတည်ပြုချက် စောင့်ပါ။');
+        loaded.leave = false; loadLeave(); window.scrollTo(0, 0);
+      }).catch(function (e) { msg('err', esc(e.message)); btn.disabled = false; window.scrollTo(0, 0); });
+    };
+  }).catch(function (e) { loaded.leave = false; $('v-leave').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; });
+}
+
+function loadApprove() {
+  $('v-approve').innerHTML = '<div class="spin">กำลังโหลด...</div>';
+  api('leaveAdmin').then(function (j) {
+    var h = '<h3>คำขอลากิจที่รออนุมัติ</h3>';
+    h += j.items.length ? j.items.map(function (x) {
+      return '<div class="card"><div style="font-size:17px;font-weight:700">' + esc(x.name) + '</div>' +
+        '<div>' + rangeTh(x.from, x.to) + ' (' + x.days + ' วัน)</div>' +
+        '<div class="mut">เหตุผล: ' + esc(x.reason) + '<br>ขอเมื่อ ' + esc(x.requested) + ' · ปีนี้อนุมัติไปแล้ว ' + x.used + ' วัน</div>' +
+        '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn2" style="flex:1;background:var(--in)" onclick="decide(this,\'' + x.id + '\',\'อนุมัติ\')">อนุมัติ</button>' +
+        '<button class="btn2" style="flex:1;background:#9ca3af" onclick="decide(this,\'' + x.id + '\',\'ไม่อนุมัติ\')">ไม่อนุมัติ</button></div></div>';
+    }).join('') : '<div class="msg ok">ไม่มีคำขอที่รออนุมัติ</div>';
+    $('v-approve').innerHTML = h;
+  }).catch(function (e) { $('v-approve').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; });
+}
+
+function decide(btn, id, decision) {
+  Array.prototype.forEach.call(btn.parentNode.querySelectorAll('button'), function (b) { b.disabled = true; });
+  api('leaveDecide', { id: id, decision: decision }).then(function () {
+    msg('ok', (decision === 'อนุมัติ' ? '✅ อนุมัติแล้ว ลงปฏิทินและแจ้งพนักงานแล้ว' : 'บันทึก "ไม่อนุมัติ" และแจ้งพนักงานแล้ว'));
+    loaded.leave = false; loadApprove(); window.scrollTo(0, 0);
+  }).catch(function (e) { msg('err', esc(e.message)); loadApprove(); });
 }
 
 Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.onclick = function () { show(b.dataset.v); }; });
