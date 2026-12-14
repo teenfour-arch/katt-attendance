@@ -49,6 +49,20 @@
   .dh { background:#d14343; } .dj { background:var(--cal); }
   .cnt { background:var(--cal); color:#fff; font-size:10px; border-radius:99px; min-width:16px; height:16px; line-height:16px; padding:0 3px; }
   .day.sel .cnt { background:#fff; color:var(--cal); }
+  .mcal { background:#fff; border-radius:14px; padding:6px 4px; }
+  .wk { display:grid; grid-template-columns:repeat(7,1fr); grid-auto-rows:auto; column-gap:0; row-gap:2px; position:relative; padding-bottom:6px; border-bottom:1px solid #f0f1f3; }
+  .wk:last-child { border-bottom:0; }
+  .dn { text-align:center; font-size:15px; padding:6px 0 2px; margin:0 2px; border-radius:8px; }
+  .dn.red { color:#d14343; font-weight:700; }
+  .dn.past { opacity:.45; }
+  .dn.today { box-shadow:inset 0 0 0 2px var(--cal); }
+  .dn.sel { background:var(--cal); color:#fff !important; }
+  .bar { position:relative; z-index:1; font-size:11px; line-height:18px; height:18px; color:#fff; padding:0 5px; margin:0 2px; border-radius:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bh { background:#d14343; } .bj { background:var(--cal); }
+  .bar.cont-l { border-top-left-radius:0; border-bottom-left-radius:0; margin-left:0; }
+  .bar.cont-r { border-top-right-radius:0; border-bottom-right-radius:0; margin-right:0; }
+  .bar.past { opacity:.5; }
+  .tap { min-height:8px; }
   .hidden { display:none; }
   .spin { text-align:center; color:var(--mut); padding:40px 0; }
 </style>
@@ -211,23 +225,67 @@ function moveMonth(n) {
 
 function pick(key) { cal.sel = key; renderCal(); }
 
+// รวมรายการรายวันที่ชื่อเดียวกันและวันติดกัน ให้เป็นแถบเดียว
+function runs() {
+  var groups = {};
+  cal.items.forEach(function (it) {
+    var k = it.kind + '|' + it.title;
+    (groups[k] = groups[k] || { kind: it.kind, title: it.title, dates: {} }).dates[it.date] = true;
+  });
+  var out = [];
+  Object.keys(groups).forEach(function (k) {
+    var g = groups[k], ds = Object.keys(g.dates).sort(), cur = null;
+    ds.forEach(function (d) {
+      if (cur && nextDay(cur.to) === d) cur.to = d;
+      else { cur = { kind: g.kind, title: g.title, from: d, to: d }; out.push(cur); }
+    });
+  });
+  out.sort(function (x, y) { return x.from < y.from ? -1 : x.from > y.from ? 1 : (y.to > x.to ? 1 : -1); });
+  return out;
+}
+function nextDay(k) { var p = k.split('-'); return ymd(new Date(+p[0], +p[1] - 1, +p[2] + 1)); }
+
 function renderCal() {
   var y = cal.ym[0], m = cal.ym[1], today = ymd(new Date());
   var first = new Date(y, m, 1), nDays = new Date(y, m + 1, 0).getDate();
   var h = '<div class="calhead"><button onclick="moveMonth(-1)">‹</button><b>' + MONTHS[m] + ' ' + (y + 543) + '</b><button onclick="moveMonth(1)">›</button></div>';
   h += '<div class="mut" style="margin:0 0 8px"><span class="dot dh"></span>วันหยุด ပိတ်ရက် &nbsp; <span class="dot dj"></span>คิวงานช่าง အလုပ်</div>';
   if (!cal.found) h += '<div class="msg info">ยังไม่พบปฏิทิน "คิวงานช่าง" · အလုပ်ပြက္ခဒိန် မတွေ့ပါ</div>';
-  h += '<div class="grid">';
+  h += '<div class="mcal"><div class="wk">';
   WD.forEach(function (w, i) { h += '<div class="wd' + (i === 0 ? ' sun' : '') + '">' + w[0] + '<small>' + w[1] + '</small></div>'; });
-  for (var i = 0; i < first.getDay(); i++) h += '<div></div>';
-  for (var d = 1; d <= nDays; d++) {
-    var key = y + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + d).slice(-2);
-    var its = cal.byDate[key] || [];
-    var hol = its.some(function (x) { return x.kind === 'holiday'; });
-    var jobs = its.filter(function (x) { return x.kind === 'job'; }).length;
-    var cls = 'day' + (key === today ? ' today' : '') + (key === cal.sel ? ' sel' : '') + ((hol || new Date(y, m, d).getDay() === 0) ? ' red' : '') + (key < today ? ' past' : '');
-    h += '<div class="' + cls + '" onclick="pick(\'' + key + '\')"><span>' + d + '</span><i>' +
-      (hol ? '<span class="dot dh"></span>' : '') + (jobs ? '<span class="cnt">' + jobs + '</span>' : '') + '</i></div>';
+  h += '</div>';
+  var all = runs();
+  var cells = [];
+  for (var i = 0; i < first.getDay(); i++) cells.push(null);
+  for (var d = 1; d <= nDays; d++) cells.push(ymd(new Date(y, m, d)));
+  while (cells.length % 7) cells.push(null);
+  for (var w = 0; w < cells.length / 7; w++) {
+    var week = cells.slice(w * 7, w * 7 + 7);
+    var wFirst = null, wLast = null;
+    week.forEach(function (k) { if (k) { if (!wFirst) wFirst = k; wLast = k; } });
+    h += '<div class="wk">';
+    week.forEach(function (k, c) {
+      if (!k) { h += '<div class="dn empty" style="grid-column:' + (c + 1) + ';grid-row:1"></div>'; return; }
+      var hol = (cal.byDate[k] || []).some(function (x) { return x.kind === 'holiday'; });
+      var cls = 'dn' + (k === today ? ' today' : '') + (k === cal.sel ? ' sel' : '') + ((hol || c === 0) ? ' red' : '') + (k < today ? ' past' : '');
+      h += '<div class="' + cls + '" style="grid-column:' + (c + 1) + ';grid-row:1" onclick="pick(\'' + k + '\')">' + (+k.slice(8)) + '</div>';
+    });
+    // แถบงานในสัปดาห์นี้ จัดเป็นชั้น ๆ ไม่ให้ทับกัน
+    var lanes = [], maxLane = 0;
+    all.forEach(function (r) {
+      if (r.to < wFirst || r.from > wLast) return;
+      var s = r.from < wFirst ? wFirst : r.from, e = r.to > wLast ? wLast : r.to;
+      var c1 = week.indexOf(s), c2 = week.indexOf(e);
+      var lane = 0;
+      while ((lanes[lane] || []).some(function (u) { return !(c2 < u[0] || c1 > u[1]); })) lane++;
+      (lanes[lane] = lanes[lane] || []).push([c1, c2]);
+      maxLane = Math.max(maxLane, lane + 1);
+      var cls = 'bar ' + (r.kind === 'holiday' ? 'bh' : 'bj') + (r.from < wFirst ? ' cont-l' : '') + (r.to > wLast ? ' cont-r' : '') + (s < today && e < today ? ' past' : '');
+      h += '<div class="' + cls + '" style="grid-column:' + (c1 + 1) + ' / ' + (c2 + 2) + ';grid-row:' + (lane + 2) + '" onclick="pick(\'' + s + '\')">' + esc(r.title) + '</div>';
+    });
+    // ช่องว่างให้แตะวันได้ แม้ไม่มีแถบ
+    for (var c = 0; c < 7; c++) if (week[c]) h += '<div class="tap" style="grid-column:' + (c + 1) + ';grid-row:2 / ' + (maxLane + 3) + '" onclick="pick(\'' + week[c] + '\')"></div>';
+    h += '</div>';
   }
   h += '</div>';
   var sel = cal.byDate[cal.sel] || [];
@@ -236,7 +294,7 @@ function renderCal() {
     return '<div class="row"><span><span class="tag ' + (it.kind === 'holiday' ? 't-h">ปิด ပိတ်ရက်' : 't-j">งาน အလုပ်') + '</span>' + esc(it.title) +
       (it.location ? '<br><span class="mut">📍 ' + esc(it.location) + '</span>' : '') + '</span><span class="mut">' + esc(it.time) + '</span></div>';
   }).join('') : '<div class="mut">ไม่มีรายการ · မရှိပါ</div>';
-  h += '</div><p class="mut">แตะวันที่เพื่อดูรายละเอียด · ရက်စွဲကို နှိပ်ပါ<br>แสดงล่วงหน้า ' + cal.days + ' วัน · ရက် ' + cal.days + ' ရက်စာ</p>';
+  h += '</div><p class="mut">แตะวันที่หรือแถบงานเพื่อดูรายละเอียด · ရက်စွဲကို နှိပ်ပါ<br>แสดงล่วงหน้า ' + cal.days + ' วัน · ရက် ' + cal.days + ' ရက်စာ</p>';
   $('v-cal').innerHTML = h;
 }
 
