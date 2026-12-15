@@ -71,6 +71,13 @@
   .btn2 { border:0; border-radius:12px; padding:12px 14px; font-size:16px; font-weight:700; color:#fff; }
   .st-wait { color:#b45309; } .st-ok { color:#11603a; } .st-no { color:#9b1c1c; }
   .hidden { display:none; }
+  .spec { font-size:13px; color:#374151; margin-top:4px; line-height:1.45; }
+  .cbtn { border:0; background:#f1e9fb; color:var(--cal); border-radius:10px; padding:7px 10px; font-size:14px; font-weight:700; margin-top:6px; }
+  .cust { background:#faf7fe; border-radius:12px; padding:10px 12px; margin:6px 0 4px; font-size:14px; line-height:1.55; }
+  .cust b { font-size:15px; }
+  .cust .acts { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .cust .acts a { flex:1; text-align:center; text-decoration:none; color:#fff; background:var(--cal); border-radius:10px; padding:9px 6px; font-weight:700; }
+  .cust .acts a.tel { background:var(--in); }
   .spin { text-align:center; color:var(--mut); padding:40px 0; }
 </style>
 </head>
@@ -313,14 +320,53 @@ function renderCal() {
     h += '</div>';
   }
   h += '</div>';
-  var sel = cal.byDate[cal.sel] || [];
+  var sel = cal.selItems = cal.byDate[cal.sel] || [];
   h += '<div class="card" style="margin-top:12px"><h3>' + dow(cal.sel) + ' ' + thDate(cal.sel) + '</h3>';
-  h += sel.length ? sel.map(function (it) {
+  h += sel.length ? sel.map(function (it, i) {
+    var hasCust = it.kind === 'job' && (it.nid || it.ke);
     return '<div class="row"><span><span class="tag ' + (it.kind === 'holiday' ? 't-h">ปิด ပိတ်ရက်' : 't-j">งาน အလုပ်') + '</span>' + esc(it.title) +
-      (it.location ? '<br><span class="mut">📍 ' + esc(it.location) + '</span>' : '') + '</span><span class="mut">' + esc(it.time) + '</span></div>';
+      (it.location ? '<br><span class="mut">📍 ' + esc(it.location) + '</span>' : '') +
+      (it.spec && it.spec.length ? '<div class="spec">' + it.spec.map(esc).join('<br>') + '</div>' : '') +
+      (hasCust ? '<br><button class="cbtn" onclick="showCust(' + i + ')">👤 ข้อมูลลูกค้า · ဖောက်သည်</button><div id="cu' + i + '"></div>' : '') +
+      '</span><span class="mut">' + esc(it.time) + '</span></div>';
   }).join('') : '<div class="mut">ไม่มีรายการ · မရှိပါ</div>';
   h += '</div><p class="mut">แตะวันที่หรือแถบงานเพื่อดูรายละเอียด · ရက်စွဲကို နှိပ်ပါ<br>แสดงล่วงหน้า ' + cal.days + ' วัน · ရက် ' + cal.days + ' ရက်စာ</p>';
   $('v-cal').innerHTML = h;
+  // โหลดข้อมูลลูกค้าของวันที่เลือกไว้ล่วงหน้า กดแล้วขึ้นทันที
+  sel.forEach(function (it) { if (it.kind === 'job' && (it.nid || it.ke)) fetchCust(it).catch(function () {}); });
+}
+
+// ===== ข้อมูลลูกค้าจาก Notion (เฉพาะช่องที่ไม่ใช่การเงิน) =====
+var custMemo = {};
+function custKey(it) { return it.nid || ('ke' + it.ke); }
+function fetchCust(it) {
+  var k = custKey(it);
+  if (!custMemo[k]) custMemo[k] = api('customer', { nid: it.nid || '', ke: it.ke || 0 }).then(function (j) { return j.customer; })
+    .catch(function (e) { delete custMemo[k]; throw e; });
+  return custMemo[k];
+}
+function safeUrl(u) { return /^https:\/\//i.test(u || '') ? u : ''; }
+function renderCust(c) {
+  var h = '<div class="cust"><b>' + esc(c.code) + ' ' + esc(c.name) + '</b>';
+  if (c.status) h += '<br>สถานะ: ' + esc(c.status);
+  if (c.types && c.types.length) h += '<br>งาน: ' + esc(c.types.join(', '));
+  if (c.install) h += '<br>นัดติดตั้ง: ' + rangeTh(c.install.start, c.install.end || c.install.start);
+  var sys = [c.power ? '⚡ ' + c.power : '', c.roof ? '🏠 ' + c.roof : '', c.kw ? '☀️ ' + c.kw + ' kW' : ''].filter(Boolean);
+  if (sys.length) h += '<br>' + esc(sys.join(' · '));
+  if (c.address) h += '<br>📍 ' + esc(c.address);
+  if (c.line) h += '<br>LINE: ' + esc(c.line);
+  var tel = String(c.phone || '').replace(/[^0-9+]/g, ''), map = safeUrl(c.map);
+  if (tel || map) h += '<div class="acts">' + (map ? '<a href="' + esc(map) + '" target="_blank">🗺 แผนที่ · မြေပုံ</a>' : '') +
+    (tel ? '<a class="tel" href="tel:' + esc(tel) + '">📞 ' + esc(c.phone) + '</a>' : '') + '</div>';
+  return h + '</div>';
+}
+function showCust(i) {
+  var it = cal.selItems[i], box = $('cu' + i);
+  if (!it || !box) return;
+  if (box.innerHTML) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="cust mut">กำลังโหลด... ခဏစောင့်ပါ</div>';
+  fetchCust(it).then(function (c) { box.innerHTML = renderCust(c); })
+    .catch(function (e) { box.innerHTML = '<div class="cust err">' + esc(e.message) + '</div>'; });
 }
 
 // ===== ลากิจ =====
