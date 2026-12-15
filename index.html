@@ -98,6 +98,7 @@
   <section id="v-reg" class="hidden"></section>
   <section id="v-leave" class="hidden"><div class="spin">กำลังโหลด...</div></section>
   <section id="v-approve" class="hidden"><div class="spin">กำลังโหลด...</div></section>
+  <section id="v-pay" class="hidden"></section>
   <div id="loading" class="spin">กำลังโหลด...</div>
 </main>
 
@@ -134,13 +135,14 @@ function api(action, extra) {
 function tick() { $('clock').textContent = new Date().toLocaleString('th-TH', { dateStyle: 'full', timeStyle: 'short' }); }
 
 function show(v) {
-  ['home', 'ot', 'cal', 'reg', 'leave', 'approve'].forEach(function (k) { $('v-' + k).classList.toggle('hidden', k !== v); });
+  ['home', 'ot', 'cal', 'reg', 'leave', 'approve', 'pay'].forEach(function (k) { $('v-' + k).classList.toggle('hidden', k !== v); });
   Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.dataset.v === v); });
   if (v !== 'home') msg('', '');
   if (v === 'ot' && !loaded.ot) loadOt();
   if (v === 'cal' && !loaded.cal) loadCal();
   if (v === 'leave' && !loaded.leave) loadLeave();
   if (v === 'approve') loadApprove();
+  if (v === 'pay') loadPay();
 }
 
 function renderToday(list) {
@@ -155,7 +157,7 @@ function renderMe() {
     $('nav').classList.remove('hidden');
     renderToday(me.today);
     var v = new URLSearchParams(location.search).get('view');
-    show(v === 'ot' || v === 'cal' || v === 'leave' ? v : (v === 'approve' && me.isAdmin ? 'approve' : 'home'));
+    show(v === 'ot' || v === 'cal' || v === 'leave' ? v : ((v === 'approve' || v === 'pay') && me.isAdmin ? v : 'home'));
   } else if (me.status === 'pending') {
     $('v-reg').innerHTML = '<div class="msg info">⏳ ส่งคำขอแล้ว รอผู้ดูแลอนุมัติ<br>' + MY.pending + '</div>';
     show('reg');
@@ -334,7 +336,8 @@ function loadLeave() {
     var h = '<div class="stat"><div>ใช้ไปแล้ว<br><span class="mut">သုံးပြီး</span><b>' + j.used + ' / ' + j.quota + ' วัน</b></div>' +
             '<div>เหลือ<br><span class="mut">ကျန်</span><b>' + left + ' วัน</b></div></div>';
     if (j.pending) h += '<div class="mut" style="margin:-4px 0 10px">รออนุมัติ ' + j.pending + ' วัน · စောင့်ဆိုင်း</div>';
-    if (me.isAdmin) h += '<button class="btn2" style="background:var(--ot);width:100%;margin-bottom:12px" onclick="show(\'approve\')">คำขอที่รออนุมัติ (สำหรับผู้อนุมัติ)</button>';
+    if (me.isAdmin) h += '<button class="btn2" style="background:var(--ot);width:100%;margin-bottom:12px" onclick="show(\'approve\')">คำขอที่รออนุมัติ (สำหรับผู้อนุมัติ)</button>' +
+      '<button class="btn2" style="background:var(--in);width:100%;margin-bottom:12px" onclick="show(\'pay\')">สรุปเงินเดือน (สำหรับผู้ดูแล)</button>';
     h += '<div class="card"><h3>ขอลากิจ <span class="mut">ခွင့်တောင်းရန်</span></h3>' +
       '<label class="fld">วันเริ่ม · စတင်ရက်<input type="date" id="lvFrom" min="' + today + '" value="' + today + '"></label>' +
       '<label class="fld">วันสุดท้าย · နောက်ဆုံးရက်<input type="date" id="lvTo" min="' + today + '" value="' + today + '"></label>' +
@@ -370,6 +373,30 @@ function loadApprove() {
     }).join('') : '<div class="msg ok">ไม่มีคำขอที่รออนุมัติ</div>';
     $('v-approve').innerHTML = h;
   }).catch(function (e) { $('v-approve').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; });
+}
+
+function hm(m) { var n = m < 0; m = Math.abs(m); return (n ? '-' : '') + Math.floor(m / 60) + ' ชม. ' + (m % 60) + ' นาที'; }
+function loadPay(month) {
+  if (!month) { var d = new Date(); month = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+  $('v-pay').innerHTML = '<h3>สรุปเงินเดือน</h3><input type="month" id="payMonth" value="' + month + '" style="font-size:17px;padding:8px;width:100%;margin-bottom:12px"><div class="spin">กำลังคำนวณ...</div>';
+  $('payMonth').onchange = function () { loadPay(this.value); };
+  api('payroll', { month: month }).then(function (j) {
+    var h = '<div class="mut" style="margin-bottom:8px">วันทำงานทั้งเดือน ' + j.workDays + ' วัน (จ.–ส. ไม่รวมวันหยุดบริษัท)</div>';
+    h += j.rows.length ? j.rows.map(function (x) {
+      var warn = (x.noOut.length ? '<div style="color:#b45309">⚠️ ลืมสแกนออก วันที่ ' + x.noOut.join(', ') + ' (OT วันนั้นเป็น 0)</div>' : '') +
+                 (x.noIn.length ? '<div style="color:#b45309">⚠️ ลืมสแกนเข้า วันที่ ' + x.noIn.join(', ') + '</div>' : '');
+      return '<div class="card"><div style="font-size:17px;font-weight:700">' + esc(x.name) + '</div>' +
+        '<div class="row"><span>มาทำงาน</span><b>' + x.worked + ' วัน' + (x.sunday ? ' (อาทิตย์ ' + x.sunday + ')' : '') + '</b></div>' +
+        '<div class="row"><span>ลากิจ</span><b>' + x.leave + ' วัน</b></div>' +
+        '<div class="row"><span>ขาด</span><b>' + x.absent.length + ' วัน</b></div>' +
+        (x.absent.length ? '<div class="mut">วันที่ ' + x.absent.join(', ') + '</div>' : '') +
+        '<div class="row"><span>สาย</span><b>' + hm(x.late) + '</b></div>' +
+        '<div class="row"><span>OT</span><b>' + hm(x.ot) + '</b></div>' +
+        '<div class="row"><span>OT สุทธิ</span><b>' + hm(x.net) + '</b></div>' + warn + '</div>';
+    }).join('') : '<div class="msg info">ไม่มีข้อมูลเดือนนี้</div>';
+    h += '<div class="mut">ดูเป็นตาราง / ดาวน์โหลด Excel ได้ที่ Google Sheet เมนู ⏱ Katt &gt; สรุปเงินเดือน</div>';
+    $('v-pay').querySelector('.spin').outerHTML = h;
+  }).catch(function (e) { var sp = $('v-pay').querySelector('.spin'); if (sp) sp.outerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; });
 }
 
 function decide(btn, id, decision) {
@@ -416,7 +443,7 @@ liff.init({ liffId: LIFF_ID }).then(function () {
       $('hello').textContent = 'สวัสดี မင်္ဂလာပါ ' + (me.name || '');
       renderToday(me.today);
       var v = new URLSearchParams(location.search).get('view');   // LINE ส่งแท็บที่ต้องการมาหลัง init
-      if (v === 'ot' || v === 'cal' || v === 'leave' || (v === 'approve' && me.isAdmin)) show(v);
+      if (v === 'ot' || v === 'cal' || v === 'leave' || ((v === 'approve' || v === 'pay') && me.isAdmin)) show(v);
     } else { $('loading').classList.add('hidden'); renderMe(); }
   });
 }).catch(function (e) {
