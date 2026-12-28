@@ -391,7 +391,7 @@ function loadApprove() {
 function loadStaff() {
   $('v-staff').innerHTML = '<div class="spin">กำลังโหลด...</div>';
   api('leaveSummary').then(function (j) {
-    $('v-staff').innerHTML = '<h3>สิทธิ์ลากิจรายคน</h3>' + j.items.map(function (x) {
+    $('v-staff').innerHTML = '<h3>สิทธิ์ลากิจรายคน' + (j.asOf ? ' <span class="mut">ณ ' + thDate(j.asOf) + '</span>' : '') + '</h3>' + j.items.map(function (x) {
       return '<div class="card"><div style="font-size:17px;font-weight:700">' + esc(x.name) + (x.position ? ' <span class="mut">' + esc(x.position) + '</span>' : '') + '</div>' +
         '<div class="mut">' + (x.startBad ? '⚠️ วันเริ่มงานในชีตอ่านไม่ออก' : (x.start ? 'เริ่มงาน ' + thDate(x.start) + ' · อายุงาน ' + ageTh(x.months) : '⚠️ ยังไม่ได้กรอกวันเริ่มงาน')) + '</div>' +
         '<div class="row"><span>ใช้แล้ว</span><b>' + x.used + ' / ' + x.quota + ' วัน</b></div>' +
