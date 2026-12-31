@@ -99,6 +99,7 @@
   <section id="v-leave" class="hidden"><div class="spin">กำลังโหลด...</div></section>
   <section id="v-approve" class="hidden"><div class="spin">กำลังโหลด...</div></section>
   <section id="v-pay" class="hidden"></section>
+  <section id="v-staff" class="hidden"></section>
   <div id="loading" class="spin">กำลังโหลด...</div>
 </main>
 
@@ -135,7 +136,7 @@ function api(action, extra) {
 function tick() { $('clock').textContent = new Date().toLocaleString('th-TH', { dateStyle: 'full', timeStyle: 'short' }); }
 
 function show(v) {
-  ['home', 'ot', 'cal', 'reg', 'leave', 'approve', 'pay'].forEach(function (k) { $('v-' + k).classList.toggle('hidden', k !== v); });
+  ['home', 'ot', 'cal', 'reg', 'leave', 'approve', 'pay', 'staff'].forEach(function (k) { $('v-' + k).classList.toggle('hidden', k !== v); });
   Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.dataset.v === v); });
   if (v !== 'home') msg('', '');
   if (v === 'ot' && !loaded.ot) loadOt();
@@ -143,7 +144,14 @@ function show(v) {
   if (v === 'leave' && !loaded.leave) loadLeave();
   if (v === 'approve') loadApprove();
   if (v === 'pay') loadPay();
+  if (v === 'staff') loadStaff();
 }
+
+// ชื่อ + ตำแหน่ง ที่หัวหน้าเว็บ
+function renderHello() {
+  $('hello').innerHTML = 'สวัสดี မင်္ဂလာပါ ' + esc(me.name || '') + (me.position ? ' <span class="mut">· ' + esc(me.position) + '</span>' : '');
+}
+function ageTh(m) { return (m >= 12 ? Math.floor(m / 12) + ' ปี ' : '') + (m % 12) + ' เดือน'; }
 
 function renderToday(list) {
   $('today').innerHTML = list && list.length
@@ -152,7 +160,7 @@ function renderToday(list) {
 }
 
 function renderMe() {
-  $('hello').textContent = 'สวัสดี မင်္ဂလာပါ ' + (me.name || '');
+  renderHello();
   if (me.status === 'approved') {
     $('nav').classList.remove('hidden');
     renderToday(me.today);
@@ -335,15 +343,19 @@ function loadLeave() {
     var today = ymd(new Date());
     var h = '<div class="stat"><div>ใช้ไปแล้ว<br><span class="mut">သုံးပြီး</span><b>' + j.used + ' / ' + j.quota + ' วัน</b></div>' +
             '<div>เหลือ<br><span class="mut">ကျန်</span><b>' + left + ' วัน</b></div></div>';
+    if (j.start) h += '<div class="card"><div class="row"><span>วันเริ่มงาน <span class="mut">အလုပ်စဝင်ရက်</span></span><b>' + thDate(j.start) + '</b></div>' +
+      '<div class="row"><span>อายุงาน <span class="mut">လုပ်သက်</span></span><b>' + ageTh(j.months) + '</b></div>' +
+      (j.firstYear && !j.custom && j.quota < j.fullQuota ? '<div class="mut" style="margin-top:6px">ทำงานครบ 1 ปี จะได้ปีละ ' + j.fullQuota + ' วัน<br>တစ်နှစ်ပြည့်လျှင် တစ်နှစ် ' + j.fullQuota + ' ရက်</div>' : '') + '</div>';
     if (j.pending) h += '<div class="mut" style="margin:-4px 0 10px">รออนุมัติ ' + j.pending + ' วัน · စောင့်ဆိုင်း</div>';
     if (me.isAdmin) h += '<button class="btn2" style="background:var(--ot);width:100%;margin-bottom:12px" onclick="show(\'approve\')">คำขอที่รออนุมัติ (สำหรับผู้อนุมัติ)</button>' +
-      '<button class="btn2" style="background:var(--in);width:100%;margin-bottom:12px" onclick="show(\'pay\')">สรุปเงินเดือน (สำหรับผู้ดูแล)</button>';
+      '<button class="btn2" style="background:var(--in);width:100%;margin-bottom:12px" onclick="show(\'pay\')">สรุปเงินเดือน (สำหรับผู้ดูแล)</button>' +
+      '<button class="btn2" style="background:var(--cal);width:100%;margin-bottom:12px" onclick="show(\'staff\')">สิทธิ์ลารายคน (สำหรับผู้ดูแล)</button>';
     h += '<div class="card"><h3>ขอลากิจ <span class="mut">ခွင့်တောင်းရန်</span></h3>' +
       '<label class="fld">วันเริ่ม · စတင်ရက်<input type="date" id="lvFrom" min="' + today + '" value="' + today + '"></label>' +
       '<label class="fld">วันสุดท้าย · နောက်ဆုံးရက်<input type="date" id="lvTo" min="' + today + '" value="' + today + '"></label>' +
       '<label class="fld">เหตุผล · အကြောင်းပြချက်<textarea id="lvReason" rows="2" maxlength="200"></textarea></label>' +
       '<button class="btn2" style="background:var(--in);width:100%" id="lvSend">ส่งคำขอลา · ခွင့်တောင်းမည်</button>' +
-      '<p class="mut" style="margin:8px 0 0">นับเฉพาะวันทำงาน (ไม่นับวันอาทิตย์และวันหยุดบริษัท) ลากิจได้ปีละ ' + j.quota + ' วัน<br>တနင်္ဂနွေနှင့် ပိတ်ရက် မတွက်ပါ။ တစ်နှစ် ' + j.quota + ' ရက်</p></div>';
+      '<p class="mut" style="margin:8px 0 0">นับเฉพาะวันทำงาน (ไม่นับวันอาทิตย์และวันหยุดบริษัท) ' + (j.firstYear ? 'ตอนนี้ลากิจได้ ' : 'ลากิจได้ปีละ ') + j.quota + ' วัน<br>တနင်္ဂနွေနှင့် ပိတ်ရက် မတွက်ပါ။ ' + (j.firstYear ? 'ယခု ' : 'တစ်နှစ် ') + j.quota + ' ရက်</p></div>';
     h += '<div class="card"><h3>ประวัติการลา <span class="mut">ခွင့်မှတ်တမ်း</span></h3>' + (j.items.length ? j.items.map(function (x) {
       var st = STLBL[x.status] || ['', esc(x.status)];
       return '<div class="row"><span>' + rangeTh(x.from, x.to) + ' (' + x.days + ' วัน)<br><span class="mut">' + esc(x.reason) + '</span></span><b class="' + st[0] + '" style="text-align:right">' + st[1] + '</b></div>';
@@ -365,14 +377,28 @@ function loadApprove() {
   api('leaveAdmin').then(function (j) {
     var h = '<h3>คำขอลากิจที่รออนุมัติ</h3>';
     h += j.items.length ? j.items.map(function (x) {
-      return '<div class="card"><div style="font-size:17px;font-weight:700">' + esc(x.name) + '</div>' +
+      return '<div class="card"><div style="font-size:17px;font-weight:700">' + esc(x.name) + (x.position ? ' <span class="mut">' + esc(x.position) + '</span>' : '') + '</div>' +
         '<div>' + rangeTh(x.from, x.to) + ' (' + x.days + ' วัน)</div>' +
-        '<div class="mut">เหตุผล: ' + esc(x.reason) + '<br>ขอเมื่อ ' + esc(x.requested) + ' · ปีนี้อนุมัติไปแล้ว ' + x.used + ' วัน</div>' +
+        '<div class="mut">เหตุผล: ' + esc(x.reason) + '<br>ขอเมื่อ ' + esc(x.requested) + ' · อนุมัติไปแล้ว ' + x.used + (x.quota != null ? ' จากสิทธิ์ ' + x.quota : '') + ' วัน</div>' +
         '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn2" style="flex:1;background:var(--in)" onclick="decide(this,\'' + x.id + '\',\'อนุมัติ\')">อนุมัติ</button>' +
         '<button class="btn2" style="flex:1;background:#9ca3af" onclick="decide(this,\'' + x.id + '\',\'ไม่อนุมัติ\')">ไม่อนุมัติ</button></div></div>';
     }).join('') : '<div class="msg ok">ไม่มีคำขอที่รออนุมัติ</div>';
     $('v-approve').innerHTML = h;
   }).catch(function (e) { $('v-approve').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; });
+}
+
+// สิทธิ์ลาของทุกคน (ผู้ดูแล)
+function loadStaff() {
+  $('v-staff').innerHTML = '<div class="spin">กำลังโหลด...</div>';
+  api('leaveSummary').then(function (j) {
+    $('v-staff').innerHTML = '<h3>สิทธิ์ลากิจรายคน' + (j.asOf ? ' <span class="mut">ณ ' + thDate(j.asOf) + '</span>' : '') + '</h3>' + j.items.map(function (x) {
+      return '<div class="card"><div style="font-size:17px;font-weight:700">' + esc(x.name) + (x.position ? ' <span class="mut">' + esc(x.position) + '</span>' : '') + '</div>' +
+        '<div class="mut">' + (x.startBad ? '⚠️ วันเริ่มงานในชีตอ่านไม่ออก' : (x.start ? 'เริ่มงาน ' + thDate(x.start) + ' · อายุงาน ' + ageTh(x.months) : '⚠️ ยังไม่ได้กรอกวันเริ่มงาน')) + '</div>' +
+        '<div class="row"><span>ใช้แล้ว</span><b>' + x.used + ' / ' + x.quota + ' วัน</b></div>' +
+        (x.pending ? '<div class="row"><span>รออนุมัติ</span><b>' + x.pending + ' วัน</b></div>' : '') +
+        '<div class="row"><span>เหลือ</span><b>' + x.left + ' วัน</b></div></div>';
+    }).join('') + '<div class="mut">แก้ตำแหน่ง วันเริ่มงาน หรือกำหนดสิทธิ์เฉพาะคน ได้ที่ Google Sheet แท็บ พนักงาน</div>';
+  }).catch(function (e) { $('v-staff').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; });
 }
 
 function hm(m) { var n = m < 0; m = Math.abs(m); return (n ? '-' : '') + Math.floor(m / 60) + ' ชม. ' + (m % 60) + ' นาที'; }
@@ -385,7 +411,7 @@ function loadPay(month) {
     h += j.rows.length ? j.rows.map(function (x) {
       var warn = (x.noOut.length ? '<div style="color:#b45309">⚠️ ลืมสแกนออก วันที่ ' + x.noOut.join(', ') + ' (OT วันนั้นเป็น 0)</div>' : '') +
                  (x.noIn.length ? '<div style="color:#b45309">⚠️ ลืมสแกนเข้า วันที่ ' + x.noIn.join(', ') + '</div>' : '');
-      return '<div class="card"><div style="font-size:17px;font-weight:700">' + esc(x.name) + '</div>' +
+      return '<div class="card"><div style="font-size:17px;font-weight:700">' + esc(x.name) + (x.position ? ' <span class="mut">' + esc(x.position) + '</span>' : '') + '</div>' +
         '<div class="row"><span>มาทำงาน</span><b>' + x.worked + ' วัน' + (x.sunday ? ' (อาทิตย์ ' + x.sunday + ')' : '') + '</b></div>' +
         '<div class="row"><span>ลากิจ</span><b>' + x.leave + ' วัน</b></div>' +
         '<div class="row"><span>ขาด</span><b>' + x.absent.length + ' วัน</b></div>' +
@@ -440,7 +466,7 @@ liff.init({ liffId: LIFF_ID }).then(function () {
     var wasApproved = shownFromCache && me && me.status === 'approved';
     me = j; saveMe();
     if (wasApproved && j.status === 'approved') {   // อัปเดตเฉพาะข้อมูล ไม่เปลี่ยนแท็บที่เปิดอยู่
-      $('hello').textContent = 'สวัสดี မင်္ဂလာပါ ' + (me.name || '');
+      renderHello();
       renderToday(me.today);
       var v = new URLSearchParams(location.search).get('view');   // LINE ส่งแท็บที่ต้องการมาหลัง init
       if (v === 'ot' || v === 'cal' || v === 'leave' || ((v === 'approve' || v === 'pay') && me.isAdmin)) show(v);
